@@ -74,7 +74,6 @@ namespace ROV_CONTROLLER1
             {
                 controlla.Text = "Controller Disconnected";
                 s = default;      // everything back to 0 / false
-                updateControllerDisplay();
                 return;
             }
             else
@@ -82,8 +81,9 @@ namespace ROV_CONTROLLER1
                 controlla.Text = "Controller Connected";
 
                 updateControllerStates(state.Gamepad);
-                updateControllerDisplay();
             }
+            updateControllerDisplay();
+            sendCommands();
         }
         private static float Stick(short raw, short deadZone)
         {
@@ -139,6 +139,28 @@ namespace ROV_CONTROLLER1
             left_stick_x.Text = $"{s.leftX:F2}";
             right_stick_y.Text = $"{s.rightY:F2}";
             right_stick_x.Text = $"{s.rightX:F2}";
+        }
+        private void sendCommands()
+        {
+            // Build the message
+            // leftStickX,leftStickY,rightStickX,rightStickY,leftTrigger,rightTrigger,leftBumper,rightBumper,a,b,x,y
+            string message =
+                $"{s.leftX:F3},{s.leftY:F3},{s.rightX:F3},{s.rightY:F3}," +
+                $"{s.leftTrigger:F2},{s.rightTrigger:F2}," +
+                $"{(s.leftBumper ? 1 : 0)},{(s.rightBumper ? 1 : 0)}," +
+                $"{(s.aPressed ? 1 : 0)},{(s.bPressed ? 1 : 0)}," +
+                $"{(s.xPressed ? 1 : 0)},{(s.yPressed ? 1 : 0)}";
+
+            // turn the text into bytes
+            byte[] data = Encoding.ASCII.GetBytes(message);
+            try
+            {
+                udp.Send(data, data.Length, pi_ip, CommandPort); //send the message to the ip and port 
+            }
+            catch (SocketException)
+            {
+                
+            }
         }
     }
 }
