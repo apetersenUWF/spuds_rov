@@ -1,18 +1,61 @@
 using System;
+using System.Net.Sockets;
+using System.Text;
 using System.Windows.Forms;
 using Vortice.XInput;
 
 namespace ROV_CONTROLLER1
 {
+    struct ButtonStates
+    {
+        public float leftTrigger;
+        public float rightTrigger;
+        public bool leftBumper;
+        public bool rightBumper;
+        public bool aPressed;
+        public bool bPressed;
+        public bool xPressed;
+        public bool yPressed;
+        public bool DPadUp;
+        public bool DPadDown;
+        public bool DPadLeft;
+        public bool DPadRight;
+        public bool Start;
+        public bool Back;
+        public float leftX;
+        public float leftY;
+        public float rightX;
+        public float rightY;
+    }
     public partial class rov_ui : Form
     {
+        /*
+         * 
+         * video view settings
+         */
         string pi_ip = "192.168.10.2";
         string laptop_ip = "192.168.10.1";
         string video_stream_port = "8889";
         string stream_name = "spuds_cam";
         // The Pi's address, MediaMTX's WebRTC port, and the stream name
         private const string VideoUrl = "http://192.168.10.2:8889/spuds_cam";
+        /*
+         * 
+         */
 
+        /*
+         * 
+         * Button command settings
+         * 
+         */
+
+        ButtonStates s;
+        private const int CommandPort = 5005;
+        private readonly UdpClient udp = new UdpClient();
+
+        /*
+         * 
+         */
         public rov_ui()
         {
             InitializeComponent();
@@ -30,47 +73,17 @@ namespace ROV_CONTROLLER1
             if (!XInput.GetState(0, out State state))
             {
                 controlla.Text = "Controller Disconnected";
+                s = default;      // everything back to 0 / false
+                updateControllerDisplay();
                 return;
             }
+            else
+            {
+                controlla.Text = "Controller Connected";
 
-            controlla.Text = "Controller Connected";
-
-            Gamepad pad = state.Gamepad;
-
-            // Triggers: 0 to 255
-            float leftTrigger = pad.LeftTrigger / 255f;
-            float rightTrigger = pad.RightTrigger / 255f;
-
-            //bumpers
-            bool leftBumper = pad.Buttons.HasFlag(GamepadButtons.LeftShoulder);
-            bool rightBumper = pad.Buttons.HasFlag(GamepadButtons.RightShoulder);
-
-            // Sticks: -32768 to 32767, scaled to -1 to 1
-            float leftX = Stick(pad.LeftThumbX, Gamepad.LeftThumbDeadZone);
-            float leftY = Stick(pad.LeftThumbY, Gamepad.LeftThumbDeadZone);
-            float rightX = Stick(pad.RightThumbX, Gamepad.RightThumbDeadZone);
-            float rightY = Stick(pad.RightThumbY, Gamepad.RightThumbDeadZone);
-
-            // Buttons: A, B, X, Y, DPadUp, ...
-            bool aPressed = pad.Buttons.HasFlag(GamepadButtons.A);
-            bool bPressed = pad.Buttons.HasFlag(GamepadButtons.B);
-            bool xPressed = pad.Buttons.HasFlag(GamepadButtons.X);
-            bool yPressed = pad.Buttons.HasFlag(GamepadButtons.Y);
-
-            left_trigger.Text = $"{leftTrigger:F2}";
-            right_trigger.Text = $"{rightTrigger:F2}";
-            left_bumper.Text = $"{leftBumper}";
-            right_bumper.Text = $"{rightBumper}";
-
-            a.Text = $"{aPressed}";
-            b.Text = $"{bPressed}";
-            x.Text = $"{xPressed}";
-            y.Text = $"{yPressed}";
-
-            left_stick_y.Text = $"{leftY:F2}";
-            left_stick_x.Text = $"{leftX:F2}";
-            right_stick_y.Text = $"{rightY:F2}";
-            right_stick_x.Text = $"{rightX:F2}";
+                updateControllerStates(state.Gamepad);
+                updateControllerDisplay();
+            }
         }
         private static float Stick(short raw, short deadZone)
         {
@@ -78,6 +91,54 @@ namespace ROV_CONTROLLER1
             if (Math.Abs(v) < deadZone) return 0f;
             float scaled = (Math.Abs(v) - deadZone) / (32767f - deadZone);
             return Math.Sign(v) * Math.Min(scaled, 1f);
+        }
+        private void updateControllerStates(Gamepad pad)
+        {
+            // Triggers: 0 to 255
+            s.leftTrigger = pad.LeftTrigger / 255f;
+            s.rightTrigger = pad.RightTrigger / 255f;
+
+            //bumpers
+            s.leftBumper = pad.Buttons.HasFlag(GamepadButtons.LeftShoulder);
+            s.rightBumper = pad.Buttons.HasFlag(GamepadButtons.RightShoulder);
+
+            // Sticks: -32768 to 32767, scaled to -1 to 1
+            s.leftX = Stick(pad.LeftThumbX, Gamepad.LeftThumbDeadZone);
+            s.leftY = Stick(pad.LeftThumbY, Gamepad.LeftThumbDeadZone);
+            s.rightX = Stick(pad.RightThumbX, Gamepad.RightThumbDeadZone);
+            s.rightY = Stick(pad.RightThumbY, Gamepad.RightThumbDeadZone);
+
+            // Buttons: A, B, X, Y, DPadUp, ...
+            s.aPressed = pad.Buttons.HasFlag(GamepadButtons.A);
+            s.bPressed = pad.Buttons.HasFlag(GamepadButtons.B);
+            s.xPressed = pad.Buttons.HasFlag(GamepadButtons.X);
+            s.yPressed = pad.Buttons.HasFlag(GamepadButtons.Y);
+
+            //DPad: Up, Down, Left, Right
+            s.DPadUp = pad.Buttons.HasFlag(GamepadButtons.DPadUp);
+            s.DPadDown = pad.Buttons.HasFlag(GamepadButtons.DPadDown);
+            s.DPadLeft = pad.Buttons.HasFlag(GamepadButtons.DPadLeft);
+            s.DPadRight = pad.Buttons.HasFlag(GamepadButtons.DPadRight);
+
+            s.Start = pad.Buttons.HasFlag(GamepadButtons.Start);
+            s.Back = pad.Buttons.HasFlag(GamepadButtons.Back);
+        }
+        private void updateControllerDisplay()
+        {
+            left_trigger.Text = $"{s.leftTrigger:F2}";
+            right_trigger.Text = $"{s.rightTrigger:F2}";
+            left_bumper.Text = $"{s.leftBumper}";
+            right_bumper.Text = $"{s.rightBumper}";
+
+            a.Text = $"{s.aPressed}";
+            b.Text = $"{s.bPressed}";
+            x.Text = $"{s.xPressed}";
+            y.Text = $"{s.yPressed}";
+
+            left_stick_y.Text = $"{s.leftY:F2}";
+            left_stick_x.Text = $"{s.leftX:F2}";
+            right_stick_y.Text = $"{s.rightY:F2}";
+            right_stick_x.Text = $"{s.rightX:F2}";
         }
     }
 }
